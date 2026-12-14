@@ -27,3 +27,6 @@ tests/reports/
 tests/evidence/
 tests/playwright-report/
 tests/test-results/
+
+# C++ のビルド生成物
+build/

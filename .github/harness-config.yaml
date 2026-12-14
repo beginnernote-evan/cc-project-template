@@ -1,0 +1,24 @@
+# ハーネス設定（プロジェクト固有の値の正本）
+#
+# - TBD は「未設定」。値が必要な工程に来たら、推測せずユーザーに確認し、ここへ記録する。
+# - 値が不要な作業（要件定義、PC上のテスト、Pythonツール開発など）は TBD のまま進めてよい。
+# - 基本設計書には選定理由と本ファイルへの参照を書き、値は二重に書かない。
+# - 秘密情報（パスワード、トークンなど）は書かない。
+
+target:
+  rtos: TBD                # 例: freertos, zephyr
+  mcu: TBD                 # 例: stm32f4
+
+build:
+  compiler: TBD            # 例: arm-none-eabi-gcc, iar, armclang
+  system: TBD              # 例: cmake
+  command: TBD             # 例: cmake --build build
+
+standards:
+  coding: TBD              # 例: [misra-cpp-2023]。準拠規格がないと決まったら []
+  safety: TBD              # 例: iso26262-asil-b。対象外と決まったら none
+
+hardware_test:
+  mode: manual             # manual / automated
+  flash_command: TBD       # 実機への書き込みコマンド
+  require_approval: true   # 書き込み前に人の承認を得る（AIへの指示。強制はツール承認やフックで行う）

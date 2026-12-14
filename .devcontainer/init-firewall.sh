@@ -5,6 +5,22 @@ IFS=$'\n\t'       # Stricter word splitting
 # 1. Extract Docker DNS info BEFORE any flushing
 DOCKER_DNS_RULES=$(iptables-save -t nat | grep "127\.0\.0\.11" || true)
 
+# 途中で失敗したら、通信を許可したままにせず遮断する
+block_on_failure() {
+    local status=$?
+    if [ "$status" -ne 0 ]; then
+        echo "ERROR: Firewall setup failed - blocking all traffic"
+        iptables -P INPUT DROP
+        iptables -P FORWARD DROP
+        iptables -P OUTPUT DROP
+    fi
+}
+trap block_on_failure EXIT
+
+# 再実行時は前回の DROP が残っているため、IP 一覧を取得できるよう一時的に戻す
+iptables -P INPUT ACCEPT
+iptables -P OUTPUT ACCEPT
+
 # Flush existing rules and delete existing ipsets
 iptables -F
 iptables -X
@@ -60,19 +76,40 @@ while read -r cidr; do
         exit 1
     fi
     echo "Adding GitHub range $cidr"
-    ipset add allowed-domains "$cidr"
-done < <(echo "$gh_ranges" | jq -r '(.web + .api + .git)[]' | aggregate -q)
+    ipset add -exist allowed-domains "$cidr"
+done < <(echo "$gh_ranges" | jq -r '(.web + .api + .git)[] | select(contains(":") | not)' | aggregate -q)
 
-# Resolve and add other allowed domains
-for domain in \
-    "registry.npmjs.org" \
-    "api.anthropic.com" \
-    "sentry.io" \
-    "statsig.anthropic.com" \
-    "statsig.com" \
-    "marketplace.visualstudio.com" \
-    "vscode.blob.core.windows.net" \
-    "update.code.visualstudio.com"; do
+# Resolve and add other allowed domains.
+# 許可は IP アドレス単位で、起動時の名前解決の結果を使う。通信できなくなったら、
+# sudo /usr/local/bin/init-firewall.sh を再実行する。
+ALLOWED_DOMAINS=(
+    # GitHub Copilot（GitHub の IP 範囲に含まれないものがある）
+    "api.githubcopilot.com"
+    "api.individual.githubcopilot.com"
+    "api.business.githubcopilot.com"
+    "api.enterprise.githubcopilot.com"
+    "proxy.individual.githubcopilot.com"
+    "proxy.business.githubcopilot.com"
+    "proxy.enterprise.githubcopilot.com"
+    "copilot-proxy.githubusercontent.com"
+    "origin-tracker.githubusercontent.com"
+    # VS Code 本体と拡張機能
+    "update.code.visualstudio.com"
+    "vscode.download.prss.microsoft.com"
+    "main.vscode-cdn.net"
+    "marketplace.visualstudio.com"
+    "ms-vscode.gallery.vsassets.io"
+    "ms-vscode.gallerycdn.vsassets.io"
+    "ms-python.gallery.vsassets.io"
+    "ms-python.gallerycdn.vsassets.io"
+    "charliermarsh.gallery.vsassets.io"
+    "charliermarsh.gallerycdn.vsassets.io"
+    "download.visualstudio.microsoft.com"
+    # Python パッケージ
+    "pypi.org"
+    "files.pythonhosted.org"
+)
+for domain in "${ALLOWED_DOMAINS[@]}"; do
     echo "Resolving $domain..."
     ips=$(dig +noall +answer A "$domain" | awk '$4 == "A" {print $5}')
     if [ -z "$ips" ]; then
@@ -86,7 +123,7 @@ for domain in \
             exit 1
         fi
         echo "Adding $ip for $domain"
-        ipset add allowed-domains "$ip"
+        ipset add -exist allowed-domains "$ip"
     done < <(echo "$ips")
 done
 

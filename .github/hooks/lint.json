@@ -1,0 +1,14 @@
+{
+  "version": 1,
+  "hooks": {
+    "postToolUse": [
+      {
+        "type": "command",
+        "matcher": "create|edit|apply_patch|str_replace_editor",
+        "command": "python3 .github/hooks/scripts/lint_edited_file.py",
+        "cwd": ".",
+        "timeoutSec": 30
+      }
+    ]
+  }
+}
